@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calculator — runnable</title>
+  <style>
+    :root {
+      --bg: #e4e8ef; --panel: #f5f6f9; --ink: #1a2133; --muted: #6b7488;
+      --key: #ffffff; --key-edge: #d5dae4; --fn: #e8ebf2; --op: #dce2f6; --op-ink: #27358f;
+      --accent: #3347d4; --accent-ink: #ffffff; --danger: #b3261e; --line: #d9deea;
+      --shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 -2px 0 var(--key-edge) inset;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1420; --panel: #171d2c; --ink: #e8ecf6; --muted: #8f99b0;
+        --key: #222a3d; --key-edge: #111726; --fn: #1c2335; --op: #2a3562; --op-ink: #c3ccff;
+        --accent: #6a7bff; --accent-ink: #0c1030; --danger: #ff8a80; --line: #272f45;
+        --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 -2px 0 var(--key-edge) inset;
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font-family: ui-rounded, "SF Pro Rounded", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      display: grid; place-items: center; padding: 20px;
+    }
+    .app { display: flex; gap: 20px; align-items: stretch; flex-wrap: wrap; justify-content: center; width: 100%; }
+    .calc, .history {
+      background: var(--panel); border-radius: 28px; padding: 20px;
+      box-shadow: 0 24px 60px -24px rgba(20,30,70,.35), 0 0 0 1px var(--line);
+    }
+    .calc { width: min(380px, 100%); }
+    .history { width: min(300px, 100%); display: flex; flex-direction: column; min-height: 200px; max-height: 640px; }
+    .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .seg { display: inline-flex; background: var(--fn); border-radius: 999px; padding: 3px; }
+    .seg button {
+      border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600;
+      padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    }
+    .seg button[aria-pressed="true"] { background: var(--key); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+    .link { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+    .link:hover { color: var(--ink); background: var(--fn); }
+    .screen { padding: 8px 6px 16px; text-align: right; }
+    .screen.shake { animation: shake .28s; }
+    @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+    .prev { min-height: 20px; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #expr {
+      width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); text-align: right;
+      font: inherit; font-size: 40px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+      padding: 4px 0; caret-color: var(--accent);
+    }
+    #expr::selection { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+    .live { min-height: 24px; font-size: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .live.err { color: var(--danger); font-size: 14px; font-weight: 600; }
+    .copy { margin-top: 4px; }
+    .chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 10px; }
+    .pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    button.k {
+      height: 58px; border: 0; border-radius: 16px; background: var(--key); color: var(--ink);
+      font: inherit; font-size: 22px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow);
+      transition: transform .06s, filter .12s; touch-action: manipulation;
+    }
+    button.k:hover { filter: brightness(.97); }
+    button.k:active { transform: translateY(1px) scale(.97); }
+    button.k.fn { height: 40px; font-size: 15px; background: var(--fn); color: var(--muted); border-radius: 12px; }
+    button.k.op { background: var(--op); color: var(--op-ink); }
+    button.k.eq { background: var(--accent); color: var(--accent-ink); box-shadow: 0 -2px 0 rgba(0,0,0,.2) inset; }
+    button.k.clr { color: var(--danger); }
+    :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+    .history h2 { margin: 0; font-size: 15px; font-weight: 700; }
+    .hl { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+    .hl li button {
+      width: 100%; text-align: right; background: none; border: 0; border-radius: 12px; padding: 10px 10px;
+      cursor: pointer; color: var(--ink); font: inherit; display: block;
+    }
+    .hl li button:hover { background: var(--fn); }
+    .hl .e { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hl .r { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .empty { color: var(--muted); font-size: 14px; line-height: 1.5; padding: 10px; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.5; }
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 20px); opacity: 0;
+      background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600;
+      transition: opacity .2s, transform .2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 420px) { #expr { font-size: 34px; } button.k { height: 54px; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+<main class="app">
+  <section class="calc" aria-label="Calculator">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Angle unit">
+        <button id="deg" aria-pressed="true">Degrees</button>
+        <button id="rad" aria-pressed="false">Radians</button>
+      </div>
+      <button class="link" id="copy" title="Copy the current result">Copy result</button>
+    </div>
+
+    <div class="screen" id="screen">
+      <div class="prev" id="prev" aria-live="polite"></div>
+      <input id="expr" type="text" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false"
+             aria-label="Expression" placeholder="0" autofocus>
+      <div class="live" id="live" aria-live="polite"></div>
+    </div>
+
+    <div class="chips">
+      <button class="k fn" data-ins="sin(">sin</button>
+      <button class="k fn" data-ins="cos(">cos</button>
+      <button class="k fn" data-ins="tan(">tan</button>
+      <button class="k fn" data-ins="sqrt(">√</button>
+      <button class="k fn" data-ins="^">xʸ</button>
+      <button class="k fn" data-ins="ln(">ln</button>
+      <button class="k fn" data-ins="log(">log</button>
+      <button class="k fn" data-ins="π">π</button>
+      <button class="k fn" data-ins="%">%</button>
+      <button class="k fn" data-ins="ans">Ans</button>
+    </div>
+
+    <div class="pad">
+      <button class="k clr" data-act="clear" aria-label="Clear all">AC</button>
+      <button class="k op" data-ins="(">(</button>
+      <button class="k op" data-ins=")">)</button>
+      <button class="k op" data-ins="÷" aria-label="Divide">÷</button>
+      <button class="k" data-ins="7">7</button>
+      <button class="k" data-ins="8">8</button>
+      <button class="k" data-ins="9">9</button>
+      <button class="k op" data-ins="×" aria-label="Multiply">×</button>
+      <button class="k" data-ins="4">4</button>
+      <button class="k" data-ins="5">5</button>
+      <button class="k" data-ins="6">6</button>
+      <button class="k op" data-ins="−" aria-label="Subtract">−</button>
+      <button class="k" data-ins="1">1</button>
+      <button class="k" data-ins="2">2</button>
+      <button class="k" data-ins="3">3</button>
+      <button class="k op" data-ins="+" aria-label="Add">+</button>
+      <button class="k" data-ins="0">0</button>
+      <button class="k" data-ins=".">.</button>
+      <button class="k" data-act="back" aria-label="Delete last character">⌫</button>
+      <button class="k eq" data-act="eq" aria-label="Equals">=</button>
+    </div>
+  </section>
+
+  <aside class="history" aria-label="History">
+    <div class="bar">
+      <h2>History</h2>
+      <button class="link" id="clearHist">Clear</button>
+    </div>
+    <ul class="hl" id="hist"></ul>
+    <p class="hint">Type or tap. Enter calculates, Esc clears. Select an entry to reuse its result. Try 2(3+4)^2, 15% of 80 as 80*15%, or sin(30).</p>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ──────────────── Expression Engine (ported from Go) ────────────────
+  // Missing closing parentheses accepted for live preview.
+
+  function EvalError(message, incomplete) {
+    this.message = message;
+    this.incomplete = !!incomplete;
+  }
+
+  function Parser(str, deg, ans) {
+    this.s = Array.from(str);
+    this.i = 0;
+    this.deg = deg;
+    this.ans = ans;
+  }
+
+  Parser.prototype.peek = function () {
+    while (this.i < this.s.length && /\s/.test(this.s[this.i])) this.i++;
+    if (this.i >= this.s.length) return '';
+    return this.s[this.i];
+  };
+
+  Parser.prototype.expr = function () {
+    var v = this.term();
+    for (;;) {
+      var c = this.peek();
+      if (c === '+') { this.i++; v += this.term(); }
+      else if (c === '-') { this.i++; v -= this.term(); }
+      else return v;
+    }
+  };
+
+  Parser.prototype.term = function () {
+    var v = this.unary();
+    for (;;) {
+      var c = this.peek();
+      if (c === '*') { this.i++; v *= this.unary(); }
+      else if (c === '/') {
+        this.i++;
+        var r = this.unary();
+        if (r === 0) throw new EvalError("can't divide by zero", false);
+        v /= r;
+      }
+      else if (c === '(' || /[a-zA-Z]/.test(c)) {
+        var r2 = this.unary();
+        v *= r2;
+      }
+      else return v;
+    }
+  };
+
+  Parser.prototype.unary = function () {
+    var c = this.peek();
+    if (c === '-') { this.i++; return -this.unary(); }
+    if (c === '+') { this.i++; return this.unary(); }
+    return this.power();
+  };
+
+  Parser.prototype.power = function () {
+    var base = this.postfix();
+    if (this.peek() === '^') {
+      this.i++;
+      var exp = this.unary();
+      return Math.pow(base, exp);
+    }
+    return base;
+  };
+
+  Parser.prototype.postfix = function () {
+    var v = this.primary();
+    while (this.peek() === '%') {
+      this.i++;
+      v /= 100;
+    }
+    return v;
+  };
+
+  Parser.prototype.primary = function () {
+    var c = this.peek();
+    if (c === '') throw new EvalError("incomplete expression", true);
+    if (/[0-9.]/.test(c)) return this.number();
+    if (c === '(') {
+      this.i++;
+      var v = this.expr();
+      this.closeParen();
+      return v;
+    }
+    if (/[a-zA-Z\u03C0]/.test(c)) return this.name();
+    throw new EvalError("unexpected \"" + c + "\"", false);
+  };
+
+  Parser.prototype.closeParen = function () {
+    var c = this.peek();
+    if (c === ')') { this.i++; return; }
+    if (c === '') return; // accept missing closing paren
+    throw new EvalError("expected ) but found \"" + c + "\"", false);
+  };
+
+  Parser.prototype.number = function () {
+    var start = this.i;
+    while (this.i < this.s.length && /[0-9.]/.test(this.s[this.i])) this.i++;
+    // scientific notation
+    if (this.i < this.s.length && (this.s[this.i] === 'e' || this.s[this.i] === 'E')) {
+      var j = this.i + 1;
+      if (j < this.s.length && (this.s[j] === '+' || this.s[j] === '-')) j++;
+      if (j < this.s.length && /[0-9]/.test(this.s[j])) {
+        while (j < this.s.length && /[0-9]/.test(this.s[j])) j++;
+        this.i = j;
+      }
+    }
+    var numStr = this.s.slice(start, this.i).join('');
+    var v = parseFloat(numStr);
+    if (isNaN(v)) throw new EvalError("\"" + numStr + "\" isn't a valid number", false);
+    return v;
+  };
+
+  Parser.prototype.name = function () {
+    var start = this.i;
+    while (this.i < this.s.length && /[a-zA-Z0-9]/.test(this.s[this.i])) this.i++;
+    var id = this.s.slice(start, this.i).join('').toLowerCase();
+    var c = this.peek();
+    if (c === '(') {
+      this.i++;
+      var arg = this.expr();
+      this.closeParen();
+      return this.call(id, arg);
+    }
+    switch (id) {
+      case 'pi': case '\u03C0': return Math.PI;
+      case 'e': return Math.E;
+      case 'tau': return 2 * Math.PI;
+      case 'ans': return this.ans;
+    }
+    throw new EvalError("unknown name \"" + id + "\"", false);
+  };
+
+  Parser.prototype.toRad = function (v) {
+    return this.deg ? v * Math.PI / 180 : v;
+  };
+  Parser.prototype.fromRad = function (v) {
+    return this.deg ? v * 180 / Math.PI : v;
+  };
+
+  Parser.prototype.call = function (fn, x) {
+    switch (fn) {
+      case 'sin': return snap(Math.sin(this.toRad(x)));
+      case 'cos': return snap(Math.cos(this.toRad(x)));
+      case 'tan': {
+        var r = this.toRad(x);
+        if (Math.abs(Math.cos(r)) < 1e-12) throw new EvalError("tan is undefined here", false);
+        return snap(Math.tan(r));
+      }
+      case 'asin':
+        if (x < -1 || x > 1) throw new EvalError("asin needs a value between -1 and 1", false);
+        return this.fromRad(Math.asin(x));
+      case 'acos':
+        if (x < -1 || x > 1) throw new EvalError("acos needs a value between -1 and 1", false);
+        return this.fromRad(Math.acos(x));
+      case 'atan': return this.fromRad(Math.atan(x));
+      case 'sqrt':
+        if (x < 0) throw new EvalError("can't take the square root of a negative number", false);
+        return Math.sqrt(x);
+      case 'ln':
+        if (x <= 0) throw new EvalError("ln needs a positive number", false);
+        return Math.log(x);
+      case 'log':
+        if (x <= 0) throw new EvalError("log needs a positive number", false);
+        return Math.log10(x);
+      case 'abs': return Math.abs(x);
+      case 'exp': return Math.exp(x);
+    }
+    throw new EvalError("unknown function \"" + fn + "\"", false);
+  };
+
+  function snap(v) {
+    if (Math.abs(v) < 1e-14) return 0;
+    return v;
+  }
+
+  function normalize(expr) {
+    return expr
+      .replace(/×/g, '*')
+      .replace(/÷/g, '/')
+      .replace(/−/g, '-')
+      .replace(/–/g, '-')
+      .replace(/√/g, 'sqrt');
+  }
+
+  function Eval(expr, deg, ans) {
+    expr = normalize(expr.trim());
+    if (expr === '') throw new EvalError("incomplete expression", true);
+    var p = new Parser(expr, deg, ans);
+    var v = p.expr();
+    var rest = p.peek();
+    if (rest !== '') throw new EvalError("unexpected \"" + rest + "\"", false);
+    if (isNaN(v)) throw new EvalError("result is undefined", false);
+    if (!isFinite(v)) throw new EvalError("result is too large", false);
+    return v;
+  }
+
+  function Format(v) {
+    var r = parseFloat(v.toPrecision(12));
+    if (r === 0) return "0";
+    var a = Math.abs(r);
+    if (a >= 1e15 || a < 1e-9) return r.toExponential(12).replace(/\.?0+e/, 'e').replace(/\.?0+$/, '');
+    // Use toPrecision then strip trailing zeros
+    var s = r.toPrecision(12);
+    if (s.indexOf('e') < 0) {
+      s = s.replace(/\.?0+$/, '');
+      if (s === '' || s === '-') s = '0';
+    }
+    return s;
+  }
+
+  // ──────────────── UI Wiring ────────────────
+  var $ = function (id) { return document.getElementById(id); };
+  var inp = $("expr"), prevEl = $("prev"), liveEl = $("live"), screen = $("screen");
+  var histEl = $("hist"), toastEl = $("toast");
+  var ans = 0, deg = true, justEval = false, seq = 0, timer = null, lastResult = "";
+  var history = [];
+
+  try { history = JSON.parse(localStorage.getItem("calc-history") || "[]"); } catch (e) { history = []; }
+  function saveHistory() { try { localStorage.setItem("calc-history", JSON.stringify(history.slice(0, 30))); } catch (e) {} }
+
+  function pretty(s) {
+    if (!/^-?\d+(\.\d+)?$/.test(s)) return s;
+    var parts = s.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join(".");
+  }
+
+  // Client-side evaluation – no server required
+  function evaluate(expr) {
+    try {
+      var v = Eval(expr, deg, ans);
+      return { ok: true, value: v, result: Format(v) };
+    } catch (e) {
+      return {
+        ok: false,
+        error: e.message || String(e),
+        incomplete: !!e.incomplete
+      };
+    }
+  }
+
+  function setLive(text, isErr) {
+    liveEl.textContent = text;
+    liveEl.className = "live" + (isErr ? " err" : "");
+  }
+
+  function preview() {
+    clearTimeout(timer);
+    var expr = inp.value.trim();
+    if (!expr) { setLive(""); lastResult = ""; return; }
+    timer = setTimeout(function () {
+      var mine = ++seq;
+      var r = evaluate(expr);
+      if (mine !== seq) return;
+      if (r.ok && !/^-?[\d.]+$/.test(expr)) { lastResult = r.result; setLive("= " + pretty(r.result), false); }
+      else { setLive("", false); if (r.ok) lastResult = r.result; }
+    }, 120);
+  }
+
+  function insert(t) {
+    if (justEval && /^[+\-−×÷^%]$/.test(t)) inp.setSelectionRange(inp.value.length, inp.value.length);
+    justEval = false;
+    var s = inp.selectionStart, e = inp.selectionEnd;
+    inp.setRangeText(t, s, e, "end");
+    inp.focus();
+    preview();
+  }
+
+  function back() {
+    justEval = false;
+    var s = inp.selectionStart, e = inp.selectionEnd;
+    if (s !== e) inp.setRangeText("", s, e, "end");
+    else if (s > 0) inp.setRangeText("", s - 1, s, "end");
+    inp.focus();
+    preview();
+  }
+
+  function clearAll() {
+    inp.value = ""; prevEl.textContent = ""; setLive(""); lastResult = ""; justEval = false; inp.focus();
+  }
+
+  function equals() {
+    var expr = inp.value.trim();
+    if (!expr) return;
+    clearTimeout(timer); var mine = ++seq;
+    var r = evaluate(expr);
+    if (mine !== seq) return;
+    if (!r.ok) {
+      setLive(r.incomplete ? "Finish the expression, then press =" : "Check the expression: " + r.error, true);
+      screen.classList.remove("shake"); void screen.offsetWidth; screen.classList.add("shake");
+      return;
+    }
+    ans = r.value; lastResult = r.result;
+    prevEl.textContent = expr + " =";
+    inp.value = r.result; inp.select(); justEval = true; setLive("");
+    history.unshift({ e: expr, r: r.result });
+    history = history.slice(0, 30); saveHistory(); renderHistory();
+  }
+
+  function renderHistory() {
+    histEl.innerHTML = "";
+    if (!history.length) {
+      var p = document.createElement("li");
+      p.className = "empty"; p.textContent = "Your calculations will show up here.";
+      histEl.appendChild(p); return;
+    }
+    history.forEach(function (h) {
+      var li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button"; b.title = "Insert " + h.r;
+      var e = document.createElement("span"); e.className = "e"; e.textContent = h.e + " =";
+      var r = document.createElement("span"); r.className = "r"; r.textContent = pretty(h.r);
+      b.appendChild(e); b.appendChild(r);
+      b.addEventListener("click", function () { insert(h.r); });
+      li.appendChild(b); histEl.appendChild(li);
+    });
+  }
+
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add("show");
+    setTimeout(function () { toastEl.classList.remove("show"); }, 1400);
+  }
+
+  function copy() {
+    var text = lastResult || inp.value.trim();
+    if (!text) { toast("Nothing to copy yet"); return; }
+    var done = function () { toast("Copied " + pretty(text)); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { toast("Couldn't copy"); });
+    } else {
+      inp.select();
+      try { document.execCommand("copy"); done(); } catch (e) { toast("Couldn't copy"); }
+    }
+  }
+
+  function setMode(d) {
+    deg = d;
+    $("deg").setAttribute("aria-pressed", String(d));
+    $("rad").setAttribute("aria-pressed", String(!d));
+    preview(); inp.focus();
+  }
+
+  // Wiring
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-ins], button[data-act]");
+    if (!b) return;
+    if (b.dataset.ins) insert(b.dataset.ins);
+    else if (b.dataset.act === "eq") equals();
+    else if (b.dataset.act === "back") back();
+    else if (b.dataset.act === "clear") clearAll();
+  });
+  $("deg").addEventListener("click", function () { setMode(true); });
+  $("rad").addEventListener("click", function () { setMode(false); });
+  $("copy").addEventListener("click", copy);
+  $("clearHist").addEventListener("click", function () { history = []; saveHistory(); renderHistory(); });
+
+  inp.addEventListener("input", function () { justEval = false; preview(); });
+  inp.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); equals(); }
+    else if (ev.key === "Escape") { clearAll(); }
+    else if (justEval && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) {
+      if ("+-*/^%".indexOf(ev.key) >= 0) inp.setSelectionRange(inp.value.length, inp.value.length);
+      justEval = false;
+    }
+  });
+  // Typing anywhere goes to the expression field.
+  document.addEventListener("keydown", function (ev) {
+    if (document.activeElement === inp || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.target.closest && ev.target.closest("button") && (ev.key === "Enter" || ev.key === " ")) return;
+    if (ev.key.length === 1 || ev.key === "Backspace") inp.focus();
+  });
+
+  renderHistory();
+  inp.focus();
+})();
+</script>
+</body>
+</html>
